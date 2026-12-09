@@ -2,6 +2,8 @@
 
 本机运行的 QQ 自动回复助手。Electron 负责界面，Python 负责识别、AI 与消息发送；所有数据都留在本机。当前版本只维护 QQ 链路，微信入口已移除。
 
+> **免责声明**：本项目仅供个人学习与研究使用，与腾讯公司无任何关联或授权。自动化操作 QQ 可能违反平台规则并导致账号受限或封禁，使用风险由使用者自行承担；严禁用于骚扰、诈骗、冒充、批量营销等违法用途。完整条款见 [DISCLAIMER.md](DISCLAIMER.md)。
+
 这一版是重新写的程序，**不再读取旧版 `screen_config.json` / `ai_config.json` / 旧目录下的 `reply_state.json`**。清理前的源码只保留一个压缩冷备：`D:\Apps\QQAutoReply-backups\src-before-cleanup-20261208.zip`，不参与运行。
 
 ## 启动

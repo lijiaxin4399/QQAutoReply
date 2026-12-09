@@ -678,17 +678,24 @@ def capture_window(hwnd: int):
     return img, (left, top, right, bottom)
 
 
-def activate(hwnd: int) -> bool:
+def activate(hwnd: int, abort=None) -> bool:
+    """把 QQ 抢到前台。abort 是一个无参回调：返回 True 就立刻放弃，不再抢。"""
     # 已经在前台就别再绕一圈，省掉每次回复约 0.4 秒。
     if user32.GetForegroundWindow() == hwnd and not user32.IsIconic(hwnd):
         return True
+    if abort and abort():
+        return False
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)
         time.sleep(0.3)
     for _ in range(3):
+        if abort and abort():
+            return False
         user32.ShowWindow(hwnd, 5)
         user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)  # TOPMOST
         user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002)  # NOTOPMOST
+        if abort and abort():
+            return False
         user32.SetForegroundWindow(hwnd)
         # 前台锁（Windows 不允许后台程序抢焦点）时，先模拟一次 ALT 再抢
         user32.keybd_event(0x12, 0, 0, 0)

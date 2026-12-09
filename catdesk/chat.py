@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import difflib
+import logging
 import random
 import re
 import threading
@@ -17,16 +18,53 @@ from . import vision
 from .vision import Row
 
 _SEND_BUTTON_RE = re.compile(r"发送\s*[（(]\s*\d{1,2}\s*[)）]")
+LOG = logging.getLogger("catdesk")
 
 # 引擎自动发送和界面手动发送可能同时操作同一个 QQ 窗口；
 # 用一把可重入锁把「打开会话 / 发文字 / 发图片」串起来，
 # 避免两个线程交替点输入框、抢剪贴板，把消息发串。
 _WINDOW_LOCK = threading.RLock()
 
+# 停止自动回复后要立刻罢手：引擎停止时置位全局标记，正在发送的线程在
+# 下一次点键盘/抢前台之前自检退出，不会出现“已经停了还在抢控制权”。
+_ABORT = threading.Event()
+_ABORT_TASK = threading.local()
+
+
+def arm_abort() -> None:
+    _ABORT.set()
+
+
+def disarm_abort() -> None:
+    _ABORT.clear()
+
+
+def set_task_abort(fn) -> None:
+    _ABORT_TASK.fn = fn
+
+
+def clear_task_abort() -> None:
+    _ABORT_TASK.fn = None
+
+
+def _aborted() -> bool:
+    if _ABORT.is_set():
+        return True
+    fn = getattr(_ABORT_TASK, "fn", None)
+    try:
+        return bool(fn and fn())
+    except Exception:
+        return True
+
 
 def _window_locked(fn):
     def wrapper(self, *args, **kwargs):
+        start = time.time()
         with _WINDOW_LOCK:
+            waited = time.time() - start
+            if waited >= 2.0:
+                # 另一个线程（比如上一条消息的发送）卡住时，这里能看出到底等了多久。
+                LOG.info("等待 QQ 窗口锁 %.1fs（%s）", waited, fn.__name__)
             return fn(self, *args, **kwargs)
     return wrapper
 
@@ -192,7 +230,11 @@ class ChatWindow:
             return self._open_by_search_impl(name, hwnd, rect, title_box)
 
     def _open_by_search_impl(self, name: str, hwnd: int, rect, title_box) -> bool:
+        if _aborted():
+            return False
         if not vision.activate(hwnd):
+            return False
+        if _aborted():
             return False
         left, top, right, bottom = rect
         w, h = max(1, right - left), max(1, bottom - top)
@@ -255,7 +297,18 @@ class ChatWindow:
         hwnd = self.hwnd()
         if not hwnd:
             return False
-        if not vision.activate(hwnd):
+        if _aborted():
+            return False
+        # 已经在这个会话里就别再抢前台：省掉 1~3 秒，也不打断用户正在做的事。
+        try:
+            title = self.current_title()
+            if title and _similar(title, name) >= 0.5:
+                return True
+        except Exception:
+            pass
+        if not vision.activate(hwnd, _aborted):
+            return False
+        if _aborted():
             return False
         rect = vision.window_rect(hwnd)
         img, _ = self.capture(hwnd)
@@ -366,33 +419,45 @@ class ChatWindow:
             return self._send_text_impl(name, text, typing=typing)
 
     def _send_text_impl(self, name: str, text: str, *, typing: dict[str, Any] | None = None) -> bool:
+        def _bail(stage: str) -> bool:
+            # 停止导致的放弃不算失败，不必报警；其它原因要留下痕迹，方便查“为什么不回”。
+            if not _aborted():
+                LOG.warning("发送文字失败：%s（%s）", stage, name)
+            return False
+
         text = str(text or "").strip()
-        if not text:
+        if not text or _aborted():
             return False
         hwnd = self.hwnd()
         if not hwnd:
-            return False
-        if not vision.activate(hwnd):
+            return _bail("没找到 QQ 窗口")
+        if not vision.activate(hwnd, _aborted):
+            return _bail("抢不到前台")
+        if _aborted():
             return False
         img, rect = self.capture(hwnd)
         layout = self.layout(hwnd, img)
         if not layout:
-            return False
+            return _bail("窗口布局识别失败")
         if not self.title_matches(hwnd, layout.title_box, name, retries=2):
             if not self.open_contact(name):
-                return False
+                return _bail("打不开会话")
             # 切换会话后输入框位置可能变化，重新取一次布局。
             img, rect = self.capture(hwnd)
             layout = self.layout(hwnd, img)
             if not layout:
-                return False
+                return _bail("切换会话后布局识别失败")
         input_point = self._input_point(layout)
         baseline = self._own_count(text)
+        if _aborted():
+            return False
         try:
             vision.set_clipboard(text)
         except Exception:
-            return False
+            return _bail("写剪贴板失败")
         time.sleep(0.06)
+        if _aborted():
+            return False
         vision.click(rect[0] + input_point[0], rect[1] + input_point[1])
         time.sleep(0.15)
         vision.key_combo(vision.VK_CTRL, vision.VK_A)
@@ -414,9 +479,13 @@ class ChatWindow:
             if hi < lo:
                 lo, hi = hi, lo
             time.sleep(max(0.0, min(6.0, random.uniform(lo, hi))))
+        if _aborted():
+            return False
         vision.key_combo(vision.VK_RETURN)
         time.sleep(0.45)
-        return self._verify_own_message(text, baseline)
+        if self._verify_own_message(text, baseline):
+            return True
+        return _bail("发出后没在会话里看到这条消息")
 
     @_window_locked
     def send_image(self, name: str, path: Path | str) -> bool:
@@ -425,9 +494,11 @@ class ChatWindow:
 
     def _send_image_impl(self, name: str, path: Path | str) -> bool:
         hwnd = self.hwnd()
-        if not hwnd or not Path(path).exists():
+        if not hwnd or not Path(path).exists() or _aborted():
             return False
-        if not vision.activate(hwnd):
+        if not vision.activate(hwnd, _aborted):
+            return False
+        if _aborted():
             return False
         img, rect = self.capture(hwnd)
         layout = self.layout(hwnd, img)
@@ -443,6 +514,8 @@ class ChatWindow:
         input_point = self._input_point(layout)
         before_role, before_text = self.latest_uia()
         media_baseline = self._media_count()
+        if _aborted():
+            return False
         try:
             vision.set_clipboard_image(Path(path))
         except Exception:
@@ -480,6 +553,8 @@ class ChatWindow:
 
     def _confirm_image_dialog(self, hwnd: int, rect, layout=None) -> bool:
         """只在聊天区中下部找「发送(1)」确认按钮，避免误点普通聊天文字。"""
+        if _aborted():
+            return False
         try:
             img, _ = self.capture(hwnd)
         except Exception:
@@ -487,6 +562,8 @@ class ChatWindow:
         layout = layout or self.layout(hwnd, img)
         split_x = layout.split_x if layout else int(img.width * 0.38)
         for box, text, _score in vision.ocr(img):
+            if _aborted():
+                return False
             if not _SEND_BUTTON_RE.search(text.replace(" ", "")):
                 continue
             xs = [p[0] for p in box]

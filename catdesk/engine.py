@@ -20,7 +20,9 @@ from typing import Any
 
 from . import config, recognizer, rules, sticker_ai, vision
 from .brain import Brain, BrainError
-from .chat import ChatWindow, _norm
+from .chat import (
+    ChatWindow, _norm, arm_abort, clear_task_abort, disarm_abort, set_task_abort,
+)
 from .stats import Stats
 from .vision import Row
 
@@ -152,7 +154,10 @@ class ReplyLedger:
         s = re.sub(r"\s+", "", str(text or "")).lower()
         # 媒体占位（[动画表情] 等）每条都长一样，靠出现序号区分第几张；
         # 空文本同理。普通文本本身足够唯一，不加序号。
-        if not s or s in vision._MEDIA_TOKENS:
+        # [语音] 不在 _MEDIA_TOKENS 里，但它同样是“每条长得一样”的占位：
+        # 不按序号区分的话，回过第一条语音后，后面每条语音都会被误判成已回过。
+        placeholder = bool(re.fullmatch(r"\[[^\[\]]{1,6}\]", s))
+        if not s or s in vision._MEDIA_TOKENS or placeholder:
             s = f"{s}#{ordinal}"
         return s
 
@@ -283,6 +288,9 @@ class AutoEngine:
         self._session_source = ""
         self._inflight: set[str] = set()
         self._dispatch_lock = threading.Lock()
+        # 发送失败不放弃：按退避时间一直再试，直到把这句话真的发出去。
+        self._retry_after: dict[str, float] = {}
+        self._retry_gap: dict[str, int] = {}
 
     # ---------- 对外状态 ----------
     def reload(self, settings: dict[str, Any] | None = None) -> None:
@@ -310,6 +318,7 @@ class AutoEngine:
             self.reload(settings)
             self._dry_run = bool(dry_run)
             self._stop.clear()
+            disarm_abort()
             self._baseline = None
             self._armed.clear()
             self._pending.clear()
@@ -321,6 +330,8 @@ class AutoEngine:
             self._active_seen.clear()
             self._attempts.clear()
             self._inflight.clear()
+            self._retry_after.clear()
+            self._retry_gap.clear()
             self._running = True
             self._started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             self._generation += 1
@@ -350,10 +361,17 @@ class AutoEngine:
             if not self._running and not (self._thread and self._thread.is_alive()):
                 return {"ok": True, "already": True}
             self._stop.set()
-            thread = self._thread
             self._running = False
+            # 立刻作废这一代线程，并让 chat 层每个界面动作先自检：
+            # 用户点了停止，就不许再抢前台、点输入框、按回车。
+            self._generation += 1
+            arm_abort()
+            thread = self._thread
         if thread and thread.is_alive():
-            thread.join(timeout=8)
+            thread.join(timeout=3)
+        # 扫描线程收尾后解除全局阻断，界面上的手动发消息不受影响；
+        # 残留的回复线程还有自己的代次检查，同样不会再动 QQ。
+        disarm_abort()
         self._log("info", "引擎已停止")
         return {"ok": True}
 
@@ -468,12 +486,52 @@ class AutoEngine:
         self._attempts[key] = attempts
         self._pending[name] = row
         self._last_change = time.time()
-        self._log("debug", f"{reason}，第 {attempts}/3 次重试", contact=name)
+        # 重试要让用户看得见：以前这条是 debug，失败几次后静默放弃，
+        # 表面现象就是“看到消息不回”。
+        self._log("info", f"{reason}，第 {attempts}/3 次重试", contact=name)
+        return True
+
+    _FALLBACK_TEXT = "唔……刚刚脑子卡了一下，没接上话，你再说一遍好不好？"
+
+    def _fallback_reply(self, name: str, row: Row, reason: str, text: str,
+                        items: list[str], ordinals: list[int]) -> bool:
+        """重试用尽也要回一句：宁可回得笨一点，也不能让人一直干等。"""
+        if self._dry_run or not self._thread_current():
+            return False
+        reply_cfg = self._settings.get("reply", {}) or {}
+        line = str(reply_cfg.get("fallback_reply") or self._FALLBACK_TEXT).strip()
+        if not line:
+            return False
+        if not self._chat.send_text(name, line, typing=reply_cfg.get("typing_delay")):
+            self._log("warn", f"{reason}，兜底回复也没发出去", contact=name)
+            if self._thread_current():
+                self._schedule_retry(name, row, reason)
+            return False
+        self._ledger.mark(name, text, line, items)
+        self._ledger.claim(name, list(items), list(ordinals))
+        self._cooldown[name] = time.time()
+        self._stats.record(name)
+        self._backfill_names.discard(name)
+        self._clear_attempts(name)
+        self._log("info", f"兜底回复「{line}」（{reason}）",
+                 contact=name, reply=line, input=text)
         return True
 
     def _clear_attempts(self, name: str) -> None:
         for key in [key for key in self._attempts if key[0] == name]:
             self._attempts.pop(key, None)
+        self._retry_after.pop(name, None)
+        self._retry_gap.pop(name, None)
+
+    def _schedule_retry(self, name: str, row: Row, reason: str) -> None:
+        """发送暂时失败就排个下次时间，绝不把消息丢掉。"""
+        gap = int(self._retry_gap.get(name, 0) or 0)
+        gap = min(60, gap * 2) if gap else 20
+        self._retry_gap[name] = gap
+        self._retry_after[name] = time.time() + gap
+        self._pending[name] = row
+        self._last_change = time.time()
+        self._log("info", f"{reason}，{gap} 秒后再试（不会放弃这条消息）", contact=name)
 
     # ---------- 手动动作 ----------
     def send_now(self, name: str, text: str) -> dict[str, Any]:
@@ -563,7 +621,9 @@ class AutoEngine:
             # UIA 读不到才退回像素层；此时最小化必须先还原才能截图。
             if minimized:
                 self._log("info", "QQ 最小化且 UIA 会话列表为空，还原后走 OCR 兜底")
-                vision.activate(hwnd)
+                if not self._thread_current():
+                    return
+                vision.activate(hwnd)  # 扫描线程不参与“停止后不许再动 QQ”的发送，只还原窗口
                 time.sleep(0.35)
             try:
                 img, _ = self._chat.capture(hwnd)
@@ -653,6 +713,8 @@ class AutoEngine:
 
     def _reply_worker(self, row: Row, reason: str, generation: int) -> None:
         self._thread_generations[threading.get_ident()] = generation
+        # 停止后线程代次就不匹配了：chat 每次点键盘/抢前台之前都会问一句。
+        set_task_abort(lambda: not self._thread_current())
         name = str(row.name or "").strip()
         try:
             self._handle_row(row, reason=reason)
@@ -660,6 +722,7 @@ class AutoEngine:
             LOG.exception("reply worker failed")
             self._log("error", f"回复线程异常：{exc}", contact=name)
         finally:
+            clear_task_abort()
             with self._dispatch_lock:
                 self._inflight.discard(name)
             self._thread_generations.pop(threading.get_ident(), None)
@@ -731,6 +794,7 @@ class AutoEngine:
     def _handle_row(self, row: Row, reason: str = "new") -> None:
         if not self._thread_current():
             return
+        started = time.time()
         name = str(row.name or "").strip()
         if not name:
             return
@@ -780,18 +844,33 @@ class AutoEngine:
         except (TypeError, ValueError):
             cooldown = 1.0
         cooldown = max(0.0, min(30.0, cooldown))
+        if time.time() < float(self._retry_after.get(name, 0) or 0):
+            return
         if time.time() - self._cooldown.get(name, 0) < cooldown:
             return
+        t_open = time.time()
         if not self._chat.open_contact(name):
+            if not self._thread_current():
+                return
+            self._log("info", f"打不开这个聊天（耗时 {time.time() - t_open:.1f}s）", contact=name)
             self._retry_later(name, row, "打不开这个聊天")
             return
+        open_s = time.time() - t_open
         if not self._thread_current():
             return
+        t_hist = time.time()
         history = self._chat.read_history(int(reply_cfg.get("history_limit", 12) or 12))
+        hist_s = time.time() - t_hist
         text, items, ordinals = self._candidate(name, row, history)
         # 语音转文字会改写 items，但历史里仍是「[语音]」占位；
         # 认领时把原文和转写都记上，避免下一轮把同一条语音再回一遍。
         orig_items, orig_ordinals = list(items), list(ordinals)
+
+        def _fail(reason: str) -> None:
+            """先按消息重试；三次都失败就回一句兜底，绝不晾着人。"""
+            if self._retry_later(name, row, reason, text):
+                return
+            self._fallback_reply(name, row, reason, text, items, ordinals)
         if reply_cfg.get("voice_to_text") and any("[语音]" in str(item) for item in items):
             try:
                 hwnd = self._chat.hwnd()
@@ -929,7 +1008,7 @@ class AutoEngine:
                 )
             except BrainError as exc:
                 self._log("warn", f"小猫模式没生成猫语：{exc}", contact=name)
-                self._retry_later(name, row, "小猫模式没生成猫语", text)
+                _fail("小猫模式没生成猫语")
                 return
         elif rule_match and ai_mode == "fallback":
             reply_text, rule_name = rule_match
@@ -952,18 +1031,18 @@ class AutoEngine:
                     reply_text, rule_name = rule_match
                 else:
                     self._log("warn", f"AI 没给出可用回复：{exc}", contact=name)
-                    self._retry_later(name, row, "AI 没给出可用回复", text)
+                    _fail("AI 没给出可用回复")
                     return
             except Exception as exc:
                 self._log("error", f"AI 调用失败：{exc}", contact=name)
-                self._retry_later(name, row, "AI 调用失败", text)
+                _fail("AI 调用失败")
                 return
         if not kitten and not is_meow:
             reply_text = self._apply_cute_tail(reply_text, settings)
         reply_text = str(reply_text or "").strip()
         if not reply_text:
             self._log("warn", "AI 返回了空回复，先不发送", contact=name)
-            self._retry_later(name, row, "空回复", text)
+            _fail("空回复")
             return
         # 用户在这期间按了停止：不再发送，避免“停了还在回”。
         if not self._thread_current():
@@ -979,16 +1058,23 @@ class AutoEngine:
             self._backfill_names.discard(name)
             self._clear_attempts(name)
             return
+        t_send = time.time()
         if not self._chat.send_text(name, reply_text, typing=reply_cfg.get("typing_delay")):
-            self._retry_later(name, row, "发送失败", text)
+            if not self._thread_current():
+                return
+            self._log("info", f"发送失败（耗时 {time.time() - t_send:.1f}s）", contact=name)
+            _fail("发送失败")
             return
+        send_s = time.time() - t_send
         self._clear_attempts(name)
         self._cooldown[name] = time.time()
         self._ledger.mark(name, text, reply_text, items)
         self._ledger.claim(name, orig_items + items, orig_ordinals + ordinals)
         self._stats.record(name)
         self._backfill_names.discard(name)
-        self._log("info", f"已回复「{reply_text}」{('（规则：' + rule_name + '）') if rule_name else ''}",
+        self._log("info", f"已回复「{reply_text}」{('（规则：' + rule_name + '）') if rule_name else ''}"
+                          f"（打开 {open_s:.1f}s / 记录 {hist_s:.1f}s / 发送 {send_s:.1f}s / "
+                          f"总计 {time.time() - started:.1f}s）",
                  contact=name, reply=reply_text, input=text)
         # 表情包只给普通 QQ 联系人，且默认关闭；“我的手机”会自动弹文件确认框，绝不附图。
         try:

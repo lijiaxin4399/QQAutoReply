@@ -291,6 +291,7 @@ class AutoEngine:
         # 发送失败不放弃：按退避时间一直再试，直到把这句话真的发出去。
         self._retry_after: dict[str, float] = {}
         self._retry_gap: dict[str, int] = {}
+        self._retry_rows: dict[str, Row] = {}
 
     # ---------- 对外状态 ----------
     def reload(self, settings: dict[str, Any] | None = None) -> None:
@@ -332,6 +333,7 @@ class AutoEngine:
             self._inflight.clear()
             self._retry_after.clear()
             self._retry_gap.clear()
+            self._retry_rows.clear()
             self._running = True
             self._started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             self._generation += 1
@@ -522,6 +524,7 @@ class AutoEngine:
             self._attempts.pop(key, None)
         self._retry_after.pop(name, None)
         self._retry_gap.pop(name, None)
+        self._retry_rows.pop(name, None)
 
     def _schedule_retry(self, name: str, row: Row, reason: str) -> None:
         """发送暂时失败就排个下次时间，绝不把消息丢掉。"""
@@ -529,8 +532,9 @@ class AutoEngine:
         gap = min(60, gap * 2) if gap else 20
         self._retry_gap[name] = gap
         self._retry_after[name] = time.time() + gap
-        self._pending[name] = row
-        self._last_change = time.time()
+        # 存进 _retry_rows，由扫描循环到点重新塞回 pending；
+        # 只写 pending 会被本轮的 _cycle 取走后再被 retry_after 挡掉，消息就丢了。
+        self._retry_rows[name] = row
         self._log("info", f"{reason}，{gap} 秒后再试（不会放弃这条消息）", contact=name)
 
     # ---------- 手动动作 ----------
@@ -679,6 +683,12 @@ class AutoEngine:
                 self._last_change = now
                 changed = True
         self._baseline = current
+        # 到点的失败重试重新入队：不依赖会话列表指纹变化，消息不会因为一次失败被丢掉。
+        for name, retry_row in list(self._retry_rows.items()):
+            if now >= float(self._retry_after.get(name, 0) or 0):
+                self._pending[name] = retry_row
+                self._last_change = now
+                changed = True
         if not changed and not self._pending:
             self._check_active(force=False)
             return

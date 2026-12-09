@@ -281,6 +281,8 @@ class AutoEngine:
         self._started_at = ""
         self._cycle_n = 0
         self._session_source = ""
+        self._inflight: set[str] = set()
+        self._dispatch_lock = threading.Lock()
 
     # ---------- 对外状态 ----------
     def reload(self, settings: dict[str, Any] | None = None) -> None:
@@ -318,6 +320,7 @@ class AutoEngine:
             self._active_name = ""
             self._active_seen.clear()
             self._attempts.clear()
+            self._inflight.clear()
             self._running = True
             self._started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             self._generation += 1
@@ -511,7 +514,7 @@ class AutoEngine:
                 self._log("error", f"引擎异常：{exc}")
                 self._stop.wait(2.0)
                 continue
-            self._stop.wait(1.1)
+            self._stop.wait(0.6)
         self._thread_generations.pop(threading.get_ident(), None)
 
     def _cross_check(self, hwnd: int, uia_rows: list[Row] | None = None) -> None:
@@ -578,7 +581,10 @@ class AutoEngine:
             self._session_source = source
             self._cycle_n += 1
             if not minimized and self._cycle_n % 15 == 0:
-                self._cross_check(hwnd, rows)
+                # 交叉校验要截图+OCR，放后台做，别挡住扫描循环发现新消息。
+                threading.Thread(
+                    target=self._cross_check, args=(hwnd, rows),
+                    name="catdesk-crosscheck", daemon=True).start()
         if not self._thread_current():
             return
         current = {row.name: self._fingerprint(row) for row in rows if row.name}
@@ -625,8 +631,38 @@ class AutoEngine:
             pending = list(self._pending.values())
             self._pending.clear()
             for row in pending:
-                self._handle_row(row, reason="new")
+                self._dispatch(row, reason="new")
         self._check_active(force=False)
+
+    def _dispatch(self, row: Row, reason: str) -> None:
+        """把回复派给独立线程：扫描循环永远不被 AI 生成/发送校验阻塞，
+        别人发消息时能秒级发现；同一联系人同时只允许一个在途回复。"""
+        name = str(row.name or "").strip()
+        if not name:
+            return
+        with self._dispatch_lock:
+            if name in self._inflight:
+                # 在途回复期间又来了新消息：记回 pending，等它结束立刻再查。
+                self._pending[name] = row
+                return
+            self._inflight.add(name)
+        generation = self._generation
+        threading.Thread(
+            target=self._reply_worker, args=(row, reason, generation),
+            name=f"catdesk-reply-{name}", daemon=True).start()
+
+    def _reply_worker(self, row: Row, reason: str, generation: int) -> None:
+        self._thread_generations[threading.get_ident()] = generation
+        name = str(row.name or "").strip()
+        try:
+            self._handle_row(row, reason=reason)
+        except Exception as exc:
+            LOG.exception("reply worker failed")
+            self._log("error", f"回复线程异常：{exc}", contact=name)
+        finally:
+            with self._dispatch_lock:
+                self._inflight.discard(name)
+            self._thread_generations.pop(threading.get_ident(), None)
 
     def _check_active(self, force: bool = False) -> None:
         now = time.time()
@@ -689,7 +725,7 @@ class AutoEngine:
         if not last:
             return
         # 最后一条可能是自己发的手动消息；_candidate 会继续往前找未回复的内容。
-        self._handle_row(Row(active, last, "", 0, 0), reason="active")
+        self._dispatch(Row(active, last, "", 0, 0), reason="active")
 
     # ---------- 单条处理 ----------
     def _handle_row(self, row: Row, reason: str = "new") -> None:

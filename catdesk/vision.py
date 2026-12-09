@@ -127,6 +127,39 @@ def qq_window_title() -> str:
 
 log = logging.getLogger("qqscreen")
 
+# ---- 有界无障碍读取：每次读取独立线程 + 并发上限，调用方限时等待 ----
+# QQ 渲染忙时一次 COM 调用可能阻塞几十秒；若直接在引擎循环里调用，
+# 整个“盯着新消息”的循环会被拖住。这里超时即放弃本次 UIA（交 OCR 兜底），
+# 卡住的调用在自己的线程里结束并释放名额；并发上限 3 防线程堆积。
+import threading as _threading
+
+_UIA_SEM = _threading.Semaphore(3)
+
+
+def _uia_call(fn, *args, timeout: float = 6.0, default=None):
+    if not _UIA_SEM.acquire(blocking=False):
+        log.debug("UIA 并发名额已满，本次放弃交兜底")
+        return default
+    box: list = []
+    done = _threading.Event()
+
+    def run() -> None:
+        try:
+            box.append(fn(*args))
+        except Exception as exc:  # 读失败当空结果，调用方走兜底
+            box.append(exc)
+        finally:
+            _UIA_SEM.release()
+            done.set()
+
+    _threading.Thread(target=run, name="catdesk-uia", daemon=True).start()
+    if not done.wait(timeout):
+        log.debug("UIA 读取超过 %.1fs，本次放弃交兜底", timeout)
+        return default
+    if box and not isinstance(box[0], Exception):
+        return box[0]
+    return default
+
 try:  # 让 Win32 坐标 = 物理像素（这台机器 150% 缩放）
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
@@ -1344,6 +1377,15 @@ _MONTHDAY_DATETIME_RE = re.compile(
     r"(?<!\d)\d{1,2}\s*[/／-]\s*\d{1,2}\s+"
     r"\d{1,2}\s*[：:]\s*\d{2}(?:\s*[：:]\s*\d{2})?(?!\d)")
 _PURE_NUM_RE = re.compile(r"^\d{1,3}$")
+# 纯标点/符号消息（？ ！ 。 …… ~ 等）：OCR 置信度天然偏低、块又小，
+# 不能按普通正文的阈值丢掉了，否则对方发一个问号会被当成没发消息。
+_PUNCT_ONLY_RE = re.compile(
+    r"^[\s？！。…～~、，,.!?;；:：\-—_·'\"“”‘’()（）\[\]【】<>《》+*/\\|@#$%^&=]+$")
+
+
+def _is_punct_only(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(t) and bool(_PUNCT_ONLY_RE.match(t))
 _FILE_STATUS_RE = re.compile(r"^\d+(?:\.\d+)?\s*(?:KB|MB|GB)\s*(?:[·.]\s*)?(?:已发送|待下载)$", re.I)
 _IMAGE_NAME_RE = re.compile(r"\.(?:png|jpe?g|gif|webp)$", re.I)
 _FILE_NAME_RE = re.compile(r"\.(?:html?|pdf|docx?|xlsx?|pptx?|zip|rar|7z|txt|mp4|mp3)$", re.I)
@@ -1387,7 +1429,7 @@ def _read_history_once(hwnd: int, limit: int = 8, recognizer=None) -> list[dict[
             text = (raw or "").strip()
             if not text:
                 continue
-            if conf < min_conf:
+            if conf < (min(0.45, min_conf) if _is_punct_only(text) else min_conf):
                 continue
             # QQ 语音气泡经常被读成「4" 转文字」或一串波形符号；统一当语音，
             # 后面再走右键「转文字」，避免把乱码当普通聊天内容交给 AI。
@@ -1396,8 +1438,9 @@ def _read_history_once(hwnd: int, limit: int = 8, recognizer=None) -> list[dict[
             elif _looks_like_voice_waveform(text) or VOICE_DURATION_STRICT_RE.match(text):
                 # OCR 只读到波形/时长时也说明这是语音，不能把它当普通正文或直接丢掉。
                 text = "[语音]"
-            # 放大二次识别会把表情包里的单个字/数字读出来，短到 1 个字时不收。
-            if scale > 1 and len(text) < 2:
+            # 放大二次识别会把表情包里的单个字/数字读出来，短到 1 个字时不收；
+            # 但纯标点（？/！/…）本身就是合法消息，单字符也要保留。
+            if scale > 1 and len(text) < 2 and not _is_punct_only(text):
                 continue
             if TIME_RE.match(text) or _DATE_RE.match(text):
                 continue
@@ -1667,6 +1710,10 @@ def _uia_history(hwnd: int, limit: int = 8) -> list[dict[str, str]]:
 
 
 def uia_chat_title(hwnd: int) -> str:
+    return _uia_call(_uia_chat_title_impl, hwnd, timeout=4.0, default="")
+
+
+def _uia_chat_title_impl(hwnd: int) -> str:
     """从 QQ 聊天头部的无障碍树读当前会话名，OCR 失败时兜底。"""
     try:
         import uiautomation as auto
@@ -1893,6 +1940,10 @@ def _find_latest_voice_point_uia(hwnd: int) -> tuple[int, int] | None:
 
 
 def _latest_uia_message(hwnd: int) -> tuple[str, str]:
+    return _uia_call(_latest_uia_message_impl, hwnd, timeout=4.0, default=("", ""))
+
+
+def _latest_uia_message_impl(hwnd: int) -> tuple[str, str]:
     """读取 UIA 消息树最后一条的归属和文本；用于列表预览为空/媒体消息。"""
     try:
         import uiautomation as auto
@@ -2495,23 +2546,25 @@ class QQRecognizer(ScreenRecognizer):
     """QQ：优先读 Windows 无障碍树，读不到再走 OCR。"""
 
     def read_sessions(self, hwnd: int, img=None, list_box=None) -> tuple[list[Row], str]:
-        uia = _uia_sessions(hwnd)
+        # QQ 渲染忙时 COM 调用会阻塞几十秒：限定 6 秒拿不到就走 OCR，
+        # 保证扫描循环不被一次卡死的无障碍读取拖住（实时盯着新消息）。
+        uia = _uia_call(_uia_sessions, hwnd, timeout=6.0, default=[])
         if uia:
             return uia, "uia"
         return super().read_sessions(hwnd, img, list_box)
 
     def read_history(self, hwnd: int, limit: int = 8) -> list[dict[str, str]]:
         if self.profile.use_uia_history:
-            got = _uia_history(hwnd, limit)
+            got = _uia_call(_uia_history, hwnd, limit, timeout=6.0, default=[])
             if not got:
                 # 刚切会话时无障碍树偶尔短暂空，隔一拍再试一次再回退 OCR。
                 time.sleep(0.25)
-                got = _uia_history(hwnd, limit)
+                got = _uia_call(_uia_history, hwnd, limit, timeout=6.0, default=[])
             elif len(got) < min(limit, 6):
                 # 切换会话后 UIA 偶尔只返回前几条/后几条，等一拍补齐；
                 # 宁可多花 0.2 秒，也不要拿半截上下文去判断有没有新消息。
                 time.sleep(0.2)
-                more = _uia_history(hwnd, limit)
+                more = _uia_call(_uia_history, hwnd, limit, timeout=6.0, default=[])
                 if len(more) > len(got):
                     got = more
             if got:

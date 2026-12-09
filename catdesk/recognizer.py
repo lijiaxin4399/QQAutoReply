@@ -318,7 +318,10 @@ def analyze(text: str, contact: str = "", history: list[dict[str, str]] | None =
     if not force and not cfg["enabled"]:
         return {"ok": False, "skipped": True, "error": "识别增强未开启"}
     if len(value) < cfg["min_chars"]:
-        return {"ok": False, "skipped": True, "error": "消息太短，跳过"}
+        # 纯标点（？/！/……）也是完整消息，语义识别不该因“太短”跳过。
+        from .vision import _is_punct_only
+        if not _is_punct_only(value):
+            return {"ok": False, "skipped": True, "error": "消息太短，跳过"}
     if len(value) > 1600:
         value = value[:1600]
 

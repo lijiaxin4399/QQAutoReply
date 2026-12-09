@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>猫助手 4.0</title>
+  <link rel="icon" href="assets/icon.ico">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M12 19 9 9l9 5a16 16 0 0 1 12 0l9-5-3 10a15 15 0 1 1-24 0Z" fill="currentColor"/>
+            <circle cx="18" cy="24" r="2.2" fill="#1d2b27"/>
+            <circle cx="30" cy="24" r="2.2" fill="#1d2b27"/>
+            <path d="M22 30c2 2 4 2 6 0" stroke="#1d2b27" stroke-width="2" stroke-linecap="round" fill="none"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">猫助手</div>
+          <div class="brand-sub">CAT DESK · 4.0</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-page="run">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0Zm6-2.5v5l5-2.5-5-2.5Z" fill="currentColor"/></svg></span>
+          <span>运行</span><span class="nav-dot" id="navRunDot"></span>
+        </button>
+        <button class="nav-item" data-page="send">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5v-8Z" fill="currentColor"/></svg></span>
+          <span>发消息</span>
+        </button>
+        <button class="nav-item" data-page="ai">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v1h1.5A3.5 3.5 0 0 1 20 10.5V16a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-5.5A3.5 3.5 0 0 1 7.5 7H9V6a3 3 0 0 1 3-3Zm-3.5 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm7 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" fill="currentColor"/></svg></span>
+          <span>AI 大脑</span>
+        </button>
+        <button class="nav-item" data-page="rules">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm3 4h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></span>
+          <span>规则</span>
+        </button>
+        <button class="nav-item" data-page="contacts">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0H5Z" fill="currentColor"/></svg></span>
+          <span>联系人</span>
+        </button>
+        <button class="nav-item" data-page="log">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 5h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></span>
+          <span>日志</span>
+        </button>
+        <button class="nav-item dev-entry" data-page="dev" id="devEntry" title="开发者选项">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.7 3.4-1.8-.6a7 7 0 0 0-.6-1.4l.9-1.7-1.7-1.7-1.7.9a7 7 0 0 0-1.4-.6L13.8 4h-3.6l-.6 1.9a7 7 0 0 0-1.4.6l-1.7-.9-1.7 1.7.9 1.7a7 7 0 0 0-.6 1.4L3.3 12l1.8.6a7 7 0 0 0 .6 1.4l-.9 1.7 1.7 1.7 1.7-.9a7 7 0 0 0 1.4.6L10.2 20h3.6l.6-1.9a7 7 0 0 0 1.4-.6l1.7.9 1.7-1.7-.9-1.7a7 7 0 0 0 .6-1.4l1.8-.6v-2.6Z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg></span>
+          <span>开发者</span>
+        </button>
+      </nav>
+
+      <img class="sidebar-mascot" src="assets/mascot.png" alt="">
+      <div class="sidebar-foot">
+        <div class="mini-status">
+          <span class="dot" id="footDot"></span>
+          <div><div class="mini-title" id="footStatus">未启动</div><div class="mini-sub" id="footWindow">正在检查窗口</div></div>
+        </div>
+        <div class="version-line">本地运行 · 数据不出电脑</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow" id="pageEyebrow">AUTOPILOT</div>
+          <h1 id="pageTitle">运行</h1>
+        </div>
+        <div class="top-actions">
+          <div class="clock" id="topClock">--:--</div>
+          <button class="icon-btn" id="quitBtn" title="退出程序">
+            <svg viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 运行 -->
+      <section class="page active" id="page-run">
+        <div class="hero card">
+          <div class="hero-glow"></div>
+          <img class="hero-mascot" src="assets/mascot.png" alt="">
+          <div class="status-orb" id="statusOrb"><div class="orb-core"></div><div class="orb-ring"></div></div>
+          <div class="hero-copy">
+            <span class="status-kicker" id="statusKicker">STANDBY</span>
+            <h2 id="statusTitle">猫助手在待命</h2>
+            <p id="statusDesc">点「正式启动」开始自动回复；想先看效果就点「演练启动」，演练不会真的发送。</p>
+          </div>
+          <div class="hero-actions">
+            <button class="btn ghost" id="startDry">演练启动</button>
+            <button class="btn primary" id="startLive">正式启动</button>
+            <button class="btn quiet hidden" id="stopBtn">停止</button>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat card"><span class="stat-label">今日回复</span><strong id="statToday">0</strong><span class="stat-note" id="statTodayNote">还没开始</span></div>
+          <div class="stat card"><span class="stat-label">累计回复</span><strong id="statTotal">0</strong><span class="stat-note" id="statTotalNote">自安装以来</span></div>
+          <div class="stat card"><span class="stat-label">QQ 窗口</span><strong id="statPlatform">检查中</strong><span class="stat-note" id="statContacts">0 位联系人</span></div>
+          <div class="stat card"><span class="stat-label">模型</span><strong class="stat-model" id="statModel">qwen3.5:4b</strong><span class="stat-note" id="statBrain">Ollama</span></div>
+        </div>
+
+        <div class="two-col">
+          <div class="card pad">
+            <div class="card-head">
+              <div><span class="section-kicker">AUDIENCE</span><h3>回复对象</h3></div>
+              <button class="text-btn" id="scanBtn">从窗口读取</button>
+            </div>
+            <div class="audience-meta">
+              <span class="qq-badge">QQ 专用</span>
+              <span>只读取 QQ 桌面端，其他聊天软件不参与识别。</span>
+            </div>
+            <div class="contact-chips" id="runContacts"></div>
+            <div class="inline-add">
+              <input id="runAddInput" placeholder="输入联系人备注或昵称" maxlength="40">
+              <button class="btn small" id="runAddBtn">添加</button>
+            </div>
+            <p class="hint">只回复名单里的人；「启动补回」开启时，会把还没回复的旧消息一并补发。</p>
+            <div class="switch-row">
+              <div><strong>启动补回</strong><span class="hint">开启后，启动时检查名单里尚未回复的消息并补发；默认开启。</span></div>
+              <label class="switch"><input type="checkbox" id="repBacklog"><span></span></label>
+            </div>
+            <div class="switch-row">
+              <div><strong>语音转文字</strong><span class="hint">对方发语音时，先右键转文字再回复；会多花几秒。</span></div>
+              <label class="switch"><input type="checkbox" id="voiceToText"><span></span></label>
+            </div>
+          </div>
+
+          <div class="card pad live-card">
+            <div class="card-head">
+              <div><span class="section-kicker">LIVE FEED</span><h3>实时动态</h3></div>
+              <span class="pulse-label" id="liveLabel">待命</span>
+            </div>
+            <div class="live-list" id="runLogs">
+              <div class="live-empty">
+                <div class="live-empty-mark"><img src="assets/mascot.png" alt=""></div>
+                <strong>猫猫在等第一条消息</strong>
+                <span>启动后，识别、拟回复和发送结果会按时间出现在这里。</span>
+              </div>
+            </div>
+            <div class="mini-meta">
+              <span id="windowMeta">窗口：检查中</span>
+              <span id="pendingMeta">队列：0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 发消息 -->
+      <section class="page" id="page-send">
+        <div class="two-col wide-left">
+          <div class="card pad compose-card">
+            <div class="card-head">
+              <div><span class="section-kicker">DIRECT MESSAGE</span><h3>发一条消息</h3></div>
+              <span class="soft-badge">文字</span>
+            </div>
+            <label class="field-label">发给</label>
+            <div class="select-wrap"><select id="sendContact"></select></div>
+            <label class="field-label">内容</label>
+            <textarea id="sendText" class="big-input" rows="6" maxlength="1000" placeholder="想说什么就写在这里，回车不会发送。"></textarea>
+            <div class="compose-foot">
+              <span class="char-count" id="sendCount">0 / 1000</span>
+              <button class="btn primary" id="sendBtn">发送</button>
+            </div>
+            <p class="hint">发送前会核对聊天标题；「我的手机」只发文字，不会附图片。</p>
+          </div>
+
+          <div class="card pad draft-card">
+            <div class="card-head">
+              <div><span class="section-kicker">AI DRAFT</span><h3>按人设起草</h3></div>
+              <div class="spark">✦</div>
+            </div>
+            <label class="field-label">我想表达</label>
+            <textarea id="draftIntent" rows="4" placeholder="比如：问他周末要不要一起开黑，语气欠一点。"></textarea>
+            <div class="draft-actions">
+              <button class="btn ghost" id="draftBtn">写一句</button>
+              <span class="hint inline">AI 只给草稿，不会自动发。</span>
+            </div>
+            <div class="draft-box" id="draftBox">
+              <div class="empty mini">草稿会出现在这里，可以改完再发。</div>
+            </div>
+            <div class="draft-foot hidden" id="draftFoot">
+              <button class="text-btn" id="draftAgain">再写一版</button>
+              <div class="right"><button class="btn small" id="draftUse">放进输入框</button><button class="btn primary small" id="draftSend">直接发送</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI -->
+      <section class="page" id="page-ai">
+        <div class="two-col">
+          <div class="card pad">
+            <div class="card-head">
+              <div><span class="section-kicker">MODEL</span><h3>推理后端</h3></div>
+              <span class="status-pill" id="modelPill">检查中</span>
+            </div>
+            <div class="seg" id="backendSeg">
+              <button data-backend="ollama" class="active">Ollama</button>
+              <button data-backend="openai">OpenAI 兼容</button>
+            </div>
+            <label class="field-label">接口地址</label>
+            <input id="aiBase" placeholder="http://127.0.0.1:11434">
+            <label class="field-label">模型</label>
+            <div class="row-gap">
+              <select id="aiModelSelect" class="grow"></select>
+              <button class="btn small primary" id="switchModelBtn">切换并预热</button>
+            </div>
+            <input id="aiModel" class="grow" placeholder="模型名">
+            <p class="hint" id="modelHint">选模型后点「切换并预热」：会先释放旧模型显存，再加载新模型。</p>
+            <div id="openaiKeyWrap" class="hidden">
+              <label class="field-label">API Key</label>
+              <input id="aiKey" type="password" placeholder="sk-...">
+            </div>
+            <div class="row-gap">
+              <button class="btn small" id="warmBtn">预热模型</button>
+              <button class="btn small quiet" id="unloadBtn">卸载显存</button>
+              <button class="btn small quiet" id="refreshModels">刷新状态</button>
+            </div>
+            <p class="hint">Ollama 默认地址是 127.0.0.1:11434。模型列表来自本机，选中后自动填入。</p>
+          </div>
+
+          <div class="card pad">
+            <div class="card-head">
+              <div><span class="section-kicker">PERSONA</span><h3>人设与口吻</h3></div>
+              <span class="soft-badge">决定像不像你</span>
+            </div>
+            <label class="field-label">角色设定</label>
+            <textarea id="aiPersona" rows="6" placeholder="你是谁、什么性格、和对方什么关系。"></textarea>
+            <label class="field-label">说话方式</label>
+            <textarea id="aiStyle" rows="3" placeholder="短句、口语化、少客套……"></textarea>
+            <div class="row-gap">
+              <div class="field-half"><label class="field-label">规则与 AI 谁优先</label><select id="aiMode"><option value="always">AI 优先</option><option value="fallback">规则优先</option></select></div>
+              <div class="field-half"><label class="field-label">嘴毒保护</label><select id="abuseGuard"><option value="strict">严格</option><option value="loose">宽松</option></select></div>
+            </div>
+            <div class="switch-row">
+              <div><strong>小猫模式</strong><span class="hint">只回纯猫语，规则和表情包都不走；运行中切换立即生效。</span></div>
+              <label class="switch"><input type="checkbox" id="kittenMode"><span></span></label>
+            </div>
+            <div class="range-row">
+              <div><label class="field-label">温度</label><span class="range-val" id="tempVal">0.9</span></div>
+              <input type="range" id="aiTemp" min="0.1" max="1.6" step="0.05" value="0.9">
+            </div>
+            <div class="row-gap">
+              <div class="field-half"><label class="field-label">最大字数</label><input id="aiMax" type="number" min="8" max="500"></div>
+              <div class="field-half"><label class="field-label">上下文长度</label><input id="aiCtx" type="number" min="1024" max="8192" step="512"></div>
+            </div>
+            <div class="switch-row">
+              <div><strong>联网搜索</strong><span class="hint">天气、新闻、实时信息才搜，聊天记录不会发出去。</span></div>
+              <label class="switch"><input type="checkbox" id="webEnabled"><span></span></label>
+            </div>
+            <div class="row-gap" id="webProviderWrap">
+              <select id="webProvider"><option value="bing">Bing</option><option value="baidu">百度</option><option value="bocha">博查</option><option value="tavily">Tavily</option><option value="brave">Brave</option></select>
+              <input id="webCity" placeholder="天气城市，如 荆州">
+            </div>
+            <button class="btn primary" id="saveAiBtn">保存 AI 设置</button>
+          </div>
+        </div>
+
+        <div class="card pad test-card">
+          <div class="card-head"><div><span class="section-kicker">SANDBOX</span><h3>试一句</h3></div><span class="hint inline">不会发到 QQ</span></div>
+          <div class="test-row">
+            <input id="testInput" placeholder="在吗？今天忙不忙">
+            <button class="btn" id="testBtn">让它回</button>
+          </div>
+          <div class="test-result" id="testResult">还没有试过。</div>
+        </div>
+
+        <div class="card pad memory-card">
+          <div class="card-head">
+            <div><span class="section-kicker">RESOURCES</span><h3>内存与显存</h3></div>
+            <button class="text-btn" id="refreshMemoryBtn">刷新</button>
+          </div>
+          <div class="mem-grid">
+            <div class="mem-item">
+              <div class="mem-top"><span>显卡显存</span><strong id="vramText">--</strong></div>
+              <div class="mem-meter"><span id="vramFill"></span></div>
+              <div class="mem-note" id="vramNote">正在读取…</div>
+            </div>
+            <div class="mem-item">
+              <div class="mem-top"><span>系统内存</span><strong id="ramText">--</strong></div>
+              <div class="mem-meter"><span id="ramFill"></span></div>
+              <div class="mem-note" id="ramNote">正在读取…</div>
+            </div>
+            <div class="mem-item mem-wide">
+              <div class="mem-top"><span>Ollama 已加载</span><strong id="loadedText">--</strong></div>
+              <div class="mem-note" id="loadedNote">正在读取…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card pad recognizer-card">
+          <div class="card-head">
+            <div><span class="section-kicker">VISION</span><h3>识别增强</h3></div>
+            <span class="soft-badge" id="recognizerBadge">CPU 小模型</span>
+          </div>
+          <div class="recog-grid">
+            <div class="mem-item">
+              <div class="mem-top"><span>OCR 模型</span><strong id="ocrModelText">--</strong></div>
+              <div class="mem-note" id="ocrModelNote">正在读取…</div>
+            </div>
+            <div class="mem-item">
+              <div class="mem-top"><span>语义识别</span><strong id="recogStateText">--</strong></div>
+              <div class="mem-note" id="recogStateNote">只做理解，不改写聊天原文</div>
+            </div>
+          </div>
+          <div class="switch-row">
+            <div><strong>开启语义识别</strong><span class="hint">用 CPU 小模型判断意图和语气，不占显卡；关闭后只用 OCR。</span></div>
+            <label class="switch"><input type="checkbox" id="recognizerEnabled"><span></span></label>
+          </div>
+          <div class="row-gap">
+            <select id="recognizerModel" class="grow"></select>
+            <button class="btn small" id="saveRecognizerBtn">保存识别设置</button>
+          </div>
+          <div class="test-row">
+            <input id="recognizerInput" placeholder="粘贴一句识别结果，试试小模型怎么理解…">
+            <button class="btn small primary" id="recognizerTestBtn">试识别</button>
+          </div>
+          <div class="test-result" id="recognizerResult">还没有试过。</div>
+        </div>
+
+        <div class="two-col">
+          <div class="card pad">
+            <div class="card-head">
+              <div><span class="section-kicker">MODEL LAB</span><h3>模型管理</h3></div>
+              <span class="soft-badge">Ollama</span>
+            </div>
+            <label class="field-label">导入本地 GGUF</label>
+            <div class="row-gap">
+              <input id="importPath" class="grow" placeholder="D:\Models\xxx.gguf">
+              <button class="btn small quiet" id="pickModelBtn">选择</button>
+            </div>
+            <div class="row-gap">
+              <input id="importName" class="grow" placeholder="模型名，留空用文件名">
+              <button class="btn small" id="importModelBtn">导入</button>
+            </div>
+            <label class="field-label">从 Ollama 下载</label>
+            <div class="row-gap">
+              <input id="pullName" class="grow" placeholder="例如 qwen3.5:9b">
+              <button class="btn small" id="pullModelBtn">下载</button>
+            </div>
+            <div class="hint" id="pullStatus">还没有下载任务。</div>
+            <div class="row-gap model-ops">
+              <button class="btn small quiet" id="warmModelBtn">预热当前模型</button>
+              <button class="btn small quiet" id="unloadModelBtn">释放显存</button>
+            </div>
+          </div>
+
+          <div class="card pad">
+            <div class="card-head">
+              <div><span class="section-kicker">STICKERS</span><h3>表情包仓库</h3></div>
+              <button class="text-btn" id="syncStickersBtn">同步 QQ 收藏</button>
+            </div>
+            <div class="sticker-grid" id="stickerGrid"></div>
+            <div class="row-gap">
+              <button class="btn small quiet" id="uploadStickerBtn">上传本地图片</button>
+              <input type="file" id="stickerFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+              <span class="hint inline" id="stickerCount">0 张收藏</span>
+            </div>
+            <div class="setting-group">
+              <div class="setting-group-head">
+                <div>
+                  <span class="setting-group-title">对方发来图片 / 表情时</span>
+                  <span class="hint inline">先读懂画面，再按概率回一张。</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="repStickerEnabled"><span></span></label>
+              </div>
+              <div class="setting-body" id="repStickerBody">
+                <div class="row-gap">
+                  <div class="field-half"><label class="field-label">回表情概率</label><input id="repStickerChance" type="number" min="0" max="1" step="0.05"></div>
+                  <div class="field-half"><label class="field-label">AI 不确定时</label><select id="stickerSearchFallback"><option value="true">联网查梗</option><option value="false">不联网</option></select></div>
+                </div>
+                <div class="row-gap">
+                  <div class="field-half"><label class="field-label">表情来源</label><select id="preferQQSticker"><option value="true">优先 QQ 收藏</option><option value="false">只用内置猫猫</option></select></div>
+                </div>
+                <div class="switch-row compact">
+                  <div><strong>先读懂表情包</strong><span class="hint">先读图上的字；读不到再让本地视觉模型看画面；截图不会上传。</span></div>
+                  <label class="switch"><input type="checkbox" id="stickerRecognize"><span></span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-group-head">
+                <div>
+                  <span class="setting-group-title">我发出文字后</span>
+                  <span class="hint inline">可选：再补一张表情，让回复更像真人。</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="replyStickerEnabled"><span></span></label>
+              </div>
+              <div class="setting-body" id="replyStickerBody">
+                <div class="row-gap">
+                  <div class="field-half"><label class="field-label">补表情概率</label><input id="replyStickerChance" type="number" min="0" max="1" step="0.05"></div>
+                </div>
+              </div>
+            </div>
+            <button class="btn primary" id="saveStickerBtn">保存表情设置</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 回复规则 -->
+      <section class="page" id="page-rules">
+        <div class="card pad">
+          <div class="card-head">
+            <div><span class="section-kicker">RULES</span><h3>规则列表</h3></div>
+            <button class="btn small" id="ruleAddBtn">新增规则</button>
+          </div>
+          <p class="hint">命中规则的句子优先回规则，没命中再交给 AI。规则是纯本地文字，不经过模型。</p>
+          <div class="rule-list" id="ruleList"></div>
+        </div>
+      </section>
+
+      <!-- 联系人 -->
+      <section class="page" id="page-contacts">
+        <div class="two-col wide-left">
+          <div class="card pad">
+            <div class="card-head">
+              <div><span class="section-kicker">WHITELIST</span><h3>联系人名单</h3></div>
+              <button class="text-btn" id="scanBtn2">从窗口读取</button>
+            </div>
+            <div class="contact-list" id="contactCards"></div>
+            <div class="inline-add">
+              <input id="contactAddInput" placeholder="添加联系人备注或昵称" maxlength="40">
+              <button class="btn small" id="contactAddBtn">添加</button>
+            </div>
+            <p class="hint">单独关闭的联系人不会再收到自动回复；专属角色只叠加语气，不会改掉主身份。</p>
+          </div>
+
+          <div class="card pad">
+            <div class="card-head"><div><span class="section-kicker">RHYTHM</span><h3>回复节奏</h3></div></div>
+            <div class="row-gap">
+              <div class="field-half"><label class="field-label">冷却（秒）</label><input id="repCooldown" type="number" min="0" max="60" step="0.5"></div>
+              <div class="field-half"><label class="field-label">合并等待（秒）</label><input id="repBatch" type="number" min="0.2" max="5" step="0.1"></div>
+            </div>
+            <div class="row-gap">
+              <div class="field-half"><label class="field-label">读多少条记录</label><input id="repHistory" type="number" min="4" max="30"></div>
+            </div>
+            <div class="switch-row">
+              <div><strong>可爱尾巴</strong><span class="hint">偶尔在回复末尾加“喵～”，概率别太高更自然。</span></div>
+              <label class="switch"><input type="checkbox" id="cuteTailEnabled"><span></span></label>
+            </div>
+            <div class="row-gap" id="cuteTailBody">
+              <div class="field-half"><label class="field-label">尾巴概率</label><input id="cuteTailChance" type="number" min="0" max="1" step="0.05"></div>
+            </div>
+            <div class="switch-row">
+              <div><strong>安静时段</strong><span class="hint">到点只回一句晚安，其他消息留到早上。</span></div>
+              <label class="switch"><input type="checkbox" id="quietEnabled"><span></span></label>
+            </div>
+            <div class="row-gap" id="quietHoursWrap">
+              <input id="quietStart" type="time"><input id="quietEnd" type="time">
+            </div>
+            <div class="switch-row">
+              <div><strong>拟人停顿</strong><span class="hint">发送前随机等一小会儿，别像机器秒回。</span></div>
+              <label class="switch"><input type="checkbox" id="typingEnabled"><span></span></label>
+            </div>
+            <div class="row-gap" id="typingWrap">
+              <div class="field-half"><label class="field-label">最短（秒）</label><input id="typingMin" type="number" min="0" max="6" step="0.1"></div>
+              <div class="field-half"><label class="field-label">最长（秒）</label><input id="typingMax" type="number" min="0" max="6" step="0.1"></div>
+            </div>
+            <button class="btn primary" id="saveReplyBtn">保存回复设置</button>
+          </div>
+        </div>
+
+        <div class="card pad lists-card">
+          <div class="list-columns">
+            <div>
+              <div class="card-head"><div><span class="section-kicker">GROUPS</span><h3>群聊名单</h3></div><span class="soft-badge">单独开关</span></div>
+              <div class="contact-chips" id="groupChips"></div>
+              <div class="inline-add"><input id="groupAddInput" placeholder="输入群名（要完整一点）" maxlength="60"><button class="btn small" id="groupAddBtn">添加</button></div>
+              <div class="switch-row"><div><strong>回复群消息</strong><span class="hint">关闭时群名单只做记录，不会自动回。</span></div><label class="switch"><input type="checkbox" id="groupReply"><span></span></label></div>
+            </div>
+            <div>
+              <div class="card-head"><div><span class="section-kicker">BLOCK</span><h3>黑名单</h3></div><span class="soft-badge">优先跳过</span></div>
+              <div class="contact-chips" id="ignoreChips"></div>
+              <div class="inline-add"><input id="ignoreAddInput" placeholder="输入要拉黑的昵称或关键词" maxlength="40"><button class="btn small" id="ignoreAddBtn">拉黑</button></div>
+              <p class="hint">黑名单优先于白名单；只要名字里包含关键词就会被跳过。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 日志 -->
+      <section class="page" id="page-log">
+        <div class="card pad log-card">
+          <div class="card-head">
+            <div><span class="section-kicker">TRACE</span><h3>运行日志</h3></div>
+            <div class="log-tools">
+              <input class="log-search" id="logSearch" placeholder="搜对象 / 内容">
+              <div class="seg small" id="logFilter">
+                <button data-level="all" class="active">全部</button><button data-level="info">信息</button><button data-level="warn">提醒</button><button data-level="error">错误</button>
+              </div>
+              <button class="text-btn" id="exportLogsBtn">导出</button>
+              <button class="text-btn" id="openLogsBtn">打开日志目录</button>
+              <button class="text-btn" id="clearLogsBtn">清空显示</button>
+            </div>
+          </div>
+          <div class="log-table-head"><span>时间</span><span>对象</span><span>内容</span></div>
+          <div class="log-list full" id="logList"><div class="empty">还没有日志。</div></div>
+        </div>
+      </section>
+
+      <!-- 开发者 -->
+      <section class="page" id="page-dev">
+        <div class="card pad dev-card">
+          <div class="card-head">
+            <div><span class="section-kicker">TOOLBOX</span><h3>开发者选项</h3></div>
+            <span class="status-pill" id="devPill">关闭</span>
+          </div>
+          <p class="hint">排查问题用的工具箱：运行诊断、只读探针、日志级别和调试入口。开关只保存在本机界面。</p>
+          <div class="switch-row">
+            <div><strong>开启开发者模式</strong><span class="hint">打开后才显示下面的工具；关掉即完全隐藏。</span></div>
+            <label class="switch"><input type="checkbox" id="devToggle"><span></span></label>
+          </div>
+
+          <div class="hidden" id="devBody">
+            <div class="dev-actions">
+              <button class="btn small" id="devToolsBtn">打开 DevTools</button>
+              <button class="btn small quiet" id="devReloadBtn">重新加载界面</button>
+              <button class="btn small quiet" id="devCaptureBtn">截图 QQ 窗口</button>
+              <button class="btn small primary" id="devProbeBtn">只读探针</button>
+              <button class="btn small quiet" id="devRefreshBtn">刷新诊断</button>
+            </div>
+
+            <div class="dev-inline">
+              <label class="field-label" for="devLogLevel">后端日志级别</label>
+              <select id="devLogLevel">
+                <option value="INFO">INFO · 常规</option>
+                <option value="DEBUG">DEBUG · 详细</option>
+                <option value="WARNING">WARNING · 只留警告</option>
+                <option value="ERROR">ERROR · 只留错误</option>
+              </select>
+              <button class="btn small" id="devLogLevelBtn">应用</button>
+            </div>
+
+            <div class="dev-section-head">
+              <div><span class="section-kicker">DIAGNOSTICS</span><h3>运行诊断</h3></div>
+              <span class="hint inline" id="devEnvAt">等待刷新</span>
+            </div>
+            <div class="kv-grid" id="devEnv">
+              <div class="kv"><span>状态</span><strong>点「刷新诊断」读取</strong></div>
+            </div>
+
+            <div class="dev-section-head">
+              <div><span class="section-kicker">PROBE</span><h3>只读探针</h3></div>
+              <span class="hint inline">读窗口、布局、会话列表和历史，不发送任何消息</span>
+            </div>
+            <pre class="json-box" id="devProbe">还没跑过探针。</pre>
+
+            <div class="dev-danger">
+              <div><strong>清空回复台账</strong><span class="hint">让引擎忘掉「已回复过」。下次启动会尝试补回所有未回消息；统计数字不受影响。</span></div>
+              <button class="btn small danger-btn" id="devClearLedger">清空</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="contactModal">
+    <div class="modal card">
+      <div class="modal-head">
+        <div><span class="section-kicker">CONTACT NOTE</span><h3 id="modalName">联系人设置</h3></div>
+        <button class="icon-btn" id="modalClose">×</button>
+      </div>
+      <div class="switch-row">
+        <div><strong>自动回复</strong><span class="hint">关闭后只在手动发消息时使用。</span></div>
+        <label class="switch"><input type="checkbox" id="modalEnabled"><span></span></label>
+      </div>
+      <div class="switch-row">
+        <div><strong>暂时静音</strong><span class="hint">不回复，但保留在名单里。</span></div>
+        <label class="switch"><input type="checkbox" id="modalMuted"><span></span></label>
+      </div>
+      <label class="field-label">语气</label>
+      <input id="modalTone" maxlength="60" placeholder="比如：更欠一点、别太客气">
+      <label class="field-label">嘴毒保护</label>
+      <select id="modalAbuse"><option value="">跟随全局</option><option value="strict">严格</option><option value="loose">宽松</option></select>
+      <label class="field-label">专属角色 / 相处设定</label>
+      <textarea id="modalPersona" rows="5" placeholder="只叠加在这个人身上的设定，不会改掉主身份。"></textarea>
+      <label class="field-label">备注 / 别名</label>
+      <input id="modalNote" maxlength="80" placeholder="比如：同班同学、游戏搭子">
+      <div class="row-gap">
+        <div class="field-half"><label class="field-label">单独字数上限（0=跟随全局）</label><input id="modalMax" type="number" min="0" max="500"></div>
+        <div class="field-half mute-30"><label class="field-label">临时静音</label><button class="btn small quiet" id="modalMute30">静音 30 分钟</button></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn ghost" id="modalCancel">取消</button>
+        <button class="btn primary" id="modalSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="ruleModal">
+    <div class="modal card">
+      <div class="modal-head">
+        <div><span class="section-kicker">RULE MAKER</span><h3 id="ruleModalTitle">新增规则</h3></div>
+        <button class="icon-btn" id="ruleModalClose">×</button>
+      </div>
+      <label class="field-label">规则名</label>
+      <input id="ruleName" maxlength="60" placeholder="比如：被夸时傲娇一下">
+      <div class="row-gap">
+        <div class="field-half"><label class="field-label">匹配方式</label><select id="ruleMatch"><option value="keyword">包含关键词</option><option value="exact">完全相等</option><option value="prefix">开头是</option><option value="regex">正则</option><option value="always">全部命中</option></select></div>
+        <div class="field-half"><label class="field-label">范围</label><select id="ruleScope"><option value="both">私聊 + 群</option><option value="private">仅私聊</option><option value="group">仅群</option></select></div>
+      </div>
+      <label class="field-label">关键词 / 正则（一行一个）</label>
+      <textarea id="rulePatterns" rows="4" placeholder="在吗&#10;干嘛呢&#10;^早上好"></textarea>
+      <label class="field-label">回复（一行一条，随机选一条；支持 {nick} {msg} {time} {group}）</label>
+      <textarea id="ruleReplies" rows="4" placeholder="在呢在呢～&#10;喵？怎么啦"></textarea>
+      <div class="row-gap">
+        <label class="check-line"><input type="checkbox" id="ruleCase"> 区分大小写</label>
+        <label class="check-line"><input type="checkbox" id="ruleEnabled"> 启用这条规则</label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn ghost" id="ruleModalCancel">取消</button>
+        <button class="btn primary" id="ruleModalSave">保存规则</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

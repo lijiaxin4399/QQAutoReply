@@ -1,0 +1,27 @@
+# ---- 个人数据 / 运行时产物：绝不上传 ----
+data/
+logs/
+screenshots/
+@AutomationLog.txt
+启动.vbs
+*.log
+
+# ---- 依赖 / 虚拟环境 ----
+.venv/
+node_modules/
+desktop/node_modules/
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- 模型权重（体积大，按 README 自行下载）----
+models/
+
+# ---- 个人 QQ 收藏表情（个人素材 + 体积大）----
+desktop/ui/assets/qq_favorites/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

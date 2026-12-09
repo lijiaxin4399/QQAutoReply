@@ -1,0 +1,14 @@
+{
+  "name": "catdesk",
+  "productName": "猫助手 4.0",
+  "version": "4.0.0",
+  "private": true,
+  "description": "猫助手 4.0 · 本机 QQ / 微信自动回复，支持 AI 起草与主动发消息",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  }
+}

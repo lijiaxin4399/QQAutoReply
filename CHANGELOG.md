@@ -1,5 +1,18 @@
 # 更新日志
 
+## 2026-12-09 · 修复“有消息不回复”：日志洪水拖慢引擎 + 冷启动首回慢
+
+- **根因 1（分钟级卡顿）**：开发者页把日志级别切到 DEBUG 时改的是 root logger，`uiautomation`/`comtypes` 的 COM 指针级 DEBUG 随之放开，实测每秒数百行、30 秒写满 2MB 日志轮转，引擎循环被 IO/GIL 拖到分钟级——期间新消息全部排队，表现就是“有消息不回复”。现在级别只作用于 `catdesk`/`qqscreen` 自家 logger，root 保持 INFO，且 `uiautomation`/`comtypes` 永久钉在 WARNING。实测 DEBUG 8 秒仅 550 字节日志（修复前约 2MB/30s）。
+- **根因 2（首回等两分钟）**：引擎启动后第一条消息要等 Ollama 冷加载（实测约 2 分钟）。现在 `start()` 会另起后台线程预热大脑与识别助手（`_prewarm_models`），首条消息不再替冷加载买单；预热失败只记 debug，不影响启动。
+- 复核确认：UIA 空读已有重试+OCR 兜底（无需改）；消息级认领/角色归属工作正常（11:26 两条 incoming 均在数秒内回复）。
+- 回归 7 项全过（DEBUG 只开自家 logger、第三方库保持静默、root 不变、INFO 回收、预热入口存在），临时路径隔离、脚本已删；compileall 通过；重启后端并恢复正式模式验证。
+
+## 2026-12-09 · 开源上传 GitHub
+
+- 仓库 `lijiaxin4399/QQAutoReply`（公开）。`.gitignore` 排除 `data/`、`logs/`、`screenshots/`、`models/`、`.venv/`、`node_modules/`、个人 QQ 收藏表情 `qq_favorites/`；远端 45 个文件逐条核对 0 个人数据泄漏；CHANGELOG 好友昵称改化名。
+- 便携 Git 装于 `D:\Apps\Git`；仓库本地配置 `http.curloptResolve` 固定可用 IP 绕过本机 DNS 污染；授权令牌存 Windows 凭据管理器后临时文件已删。
+- README 新增「从 GitHub 克隆后」5 步恢复依赖/模型说明。
+
 ## 2026-12-08 · 分清你我：消息角色归属加固 + 系统灰条过滤
 
 - **根因**：旧逻辑只要消息行里「任意深度」出现 `--self` 类名就判成自己发的；但引用/回复卡片会把被引用消息的类名嵌在自己行里，导致对方的引用消息被误判成「我」、自己的消息偶尔漏判，进而重复回或漏回。

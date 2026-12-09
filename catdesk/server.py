@@ -34,6 +34,11 @@ def _setup_logging() -> None:
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     root = logging.getLogger()
     root.setLevel(logging.INFO)
+    # 第三方库的 DEBUG 是 COM 指针级洪水（每秒数百行），会把引擎拖到分钟级卡顿；
+    # 无论开发者把级别调成什么，这两个库永远只记 WARNING 以上。
+    logging.getLogger("uiautomation").setLevel(logging.WARNING)
+    logging.getLogger("comtypes").setLevel(logging.WARNING)
+    handler.setLevel(logging.DEBUG)
     if not any(isinstance(h, logging.handlers.RotatingFileHandler) for h in root.handlers):
         root.addHandler(handler)
 
@@ -563,10 +568,9 @@ class Handler(BaseHTTPRequestHandler):
         level = str(body.get("level") or "").upper()
         if level not in ("DEBUG", "INFO", "WARNING", "ERROR"):
             raise ApiError("日志级别只能是 DEBUG / INFO / WARNING / ERROR")
-        root = logging.getLogger()
-        root.setLevel(level)
-        for handler in root.handlers:
-            handler.setLevel(level)
+        # 只调 catdesk 自己的日志级别：root 保持 INFO，避免第三方库 DEBUG 洪水拖慢引擎。
+        for name in ("catdesk", "qqscreen"):
+            logging.getLogger(name).setLevel(level)
         logging.getLogger("catdesk").info("日志级别已切换为 %s", level)
         self._send_json({"ok": True, "level": level})
 

@@ -325,8 +325,22 @@ class AutoEngine:
             self._thread = threading.Thread(
                 target=self._loop, args=(generation,), name="catdesk-engine", daemon=True)
             self._thread.start()
+            threading.Thread(
+                target=self._prewarm_models, name="catdesk-prewarm", daemon=True).start()
             self._log("info", f"引擎已启动（{'演练' if self._dry_run else '正式'}模式），处理未回复消息", contact="")
             return {"ok": True, "dry_run": self._dry_run}
+
+    def _prewarm_models(self) -> None:
+        """后台预热大脑与识别助手：冷加载实测可达两分钟，会让第一条消息看起来“不回复”。"""
+        try:
+            self._brain.warm()
+        except Exception as exc:
+            LOG.debug("brain prewarm failed: %s", exc)
+        try:
+            recognizer.warm(self._settings)
+        except Exception as exc:
+            LOG.debug("recognizer prewarm failed: %s", exc)
+        self._log("debug", "模型预热完成", contact="")
 
     def stop(self) -> dict[str, Any]:
         with self._lock:
